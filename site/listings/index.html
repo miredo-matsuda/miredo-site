@@ -123,6 +123,7 @@ body:has(.listings) .lang{display:none}
 .ls-age{position:absolute;z-index:2;top:12px;right:12px;font-size:12px;font-weight:700;letter-spacing:.06em;padding:4px 12px;border-radius:999px;border:2px solid #1E3A44;color:#fff}
 .ls-age.is-new{background:#2E7D82}
 .ls-age.is-used{background:#E8A33D;color:#1E3A44}
+.ls-age.is-young{background:#8CC7BF;color:#1E3A44}
 .ls-d .ls-age{top:16px;right:16px;font-size:13px}
 .ls-d .ls-ic{width:120px;height:120px}
 .ls-d .ls-card .ls-no{color:var(--k)}
@@ -406,7 +407,7 @@ a{color:inherit}img,svg{max-width:100%}h1,h2,h3{margin:0;text-wrap:balance;font-
     <div class="ls-seg" role="group" aria-label="種別"><button type="button" data-k="種別" data-v="" class="on">すべて</button><button type="button" data-k="種別" data-v="売買">販売中</button><button type="button" data-k="種別" data-v="賃貸">賃貸募集中</button></div>
     <label class="ls-sel"><span>物件種目</span><select id="f-type"><option value="">すべて</option></select></label>
     <label class="ls-sel"><span>エリア</span><select id="f-area"><option value="">すべて</option></select></label>
-    <span class="ls-chkg"><span class="ls-chkg-t">築年</span><label class="ls-chk"><input type="checkbox" id="f-new"><span>新築</span></label><label class="ls-chk"><input type="checkbox" id="f-used"><span>中古</span></label></span>
+    <span class="ls-chkg"><span class="ls-chkg-t">築年</span><label class="ls-chk"><input type="checkbox" id="f-new"><span>新築</span></label><label class="ls-chk"><input type="checkbox" id="f-young"><span>築浅</span></label><label class="ls-chk"><input type="checkbox" id="f-used"><span>中古</span></label></span>
     <label class="ls-sel"><span>並び替え</span><select id="f-sort"><option value="">おすすめ順</option><option value="p-asc">価格が安い順</option><option value="p-desc">価格が高い順</option><option value="y-desc">利回りが高い順</option><option value="d-desc">更新が新しい順</option></select></label>
     <label class="ls-chk"><input type="checkbox" id="f-sold"><span>成約済も表示</span></label>
     <span class="ls-count" id="ls-count"></span>
@@ -477,7 +478,7 @@ const SAMPLE = [
 ];
 const $=s=>document.querySelector(s);
 const grid=$('#ls-grid'),empty=$('#ls-empty'),count=$('#ls-count'),det=$('#ls-detail'),dbox=$('#ls-d'),upd=$('#ls-updated');
-let rows=[],f={種別:'',type:'',area:'',新築:false,中古:false,sort:'',sold:false};
+let rows=[],f={種別:'',type:'',area:'',新築:false,築浅:false,中古:false,sort:'',sold:false};
 const yen1=v=>{const n=Number(String(v).replace(/[^\d.]/g,''));return n?n.toLocaleString('ja-JP'):''};
 const yen=v=>{const p=String(v).split(/[〜~]/).map(yen1).filter(Boolean);return p.length?p.join('円〜')+'円':''};
 const okv=(k,v)=>v?`<div><span>${k}</span><b>${v}</b></div>`:'';
@@ -532,7 +533,11 @@ const dnum=r=>Number(String(r.更新日||'').replace(/[^\d]/g,''))||0;
 const ART=[[/土地|更地/,'land'],[/ホテル|宿泊/,'hotel'],[/アパート/,'apart'],[/マンション|共同住宅|レジデンス|アパートメント/,'mansion'],[/ビル|事務所|オフィス|店舗/,'office']];
 const artId=r=>{for(const[re,id]of ART)if(re.test(r.物件種目||''))return id;return 'office'};
 const isFresh=r=>/新築|未入居/.test((r.築年月||'')+(r.現況||''));
-const ageBadge=r=>{const id=artId(r);if(id==='land')return '';const nw=isFresh(r);return `<span class="ls-age ${nw?'is-new':'is-used'}">${nw?'新築':'中古'}</span>`};
+// 築年の区分：新築（「新築」「未入居」の記載）／築浅（築5年未満）／中古。築年月が複数あるときは一番古い年月で判定
+const YOUNG_YEARS=5;
+const builtMonths=r=>{const m=[...String(r.築年月||'').matchAll(/(\d{4})年\s*(\d{1,2})月/g)];if(!m.length)return null;const now=new Date();return Math.max(...m.map(x=>(now.getFullYear()-Number(x[1]))*12+(now.getMonth()+1-Number(x[2]))))};
+const AGE_CLS={新築:'is-new',築浅:'is-young',中古:'is-used'};
+const ageBadge=r=>{const a=ageOf(r);return a?`<span class="ls-age ${AGE_CLS[a]}">${a}</span>`:''};
 const visual=r=>`<svg class="ls-art" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#art-${artId(r)}"/></svg>${ageBadge(r)}`;
 function parseCSV(t){const r=[];let row=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else{if(ch==='"')q=true;else if(ch===','){row.push(c);c=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(c);r.push(row);row=[];c=''}else c+=ch}}if(c||row.length){row.push(c);r.push(row)}const h=r.shift().map(s=>s.trim());return r.filter(x=>x.some(v=>v.trim())).map(x=>Object.fromEntries(h.map((k,i)=>[k,(x[i]||'').trim()])))}
 function cfOk(r){return String(r.試算対象||'').toUpperCase()==='TRUE'&&r.種別==='売買'&&r.状態!=='成約済'}
@@ -544,7 +549,7 @@ function card(r){const sold=r.状態==='成約済';const area=r.物件種目==='
   <div class="ls-yield">${r.利回り?`表面利回り ${r.利回り}%`:''}</div>${cfOk(r)?`<a class="ls-cf" href="/listings/cf/?id=${r.案件番号}"><span class="t"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h2m3 0h3M8 15h2m3 0h3M8 19h8"/></svg>概算CFを確認する<svg class="arw" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span><span class="s">自己資金・金利を変えて試算できます</span></a>`:''}
   <div class="ls-kv">${rkv('築年月',r.築年月)}${rkv('構造',stOf(r))}${rkv('土地面積',m2(r.土地面積))}${rkv('建物面積',m2(r.建物面積))}${rkv('戸数',r.戸数)}</div>
   <div class="ls-foot">${r.ハイライト?`<div class="ls-hl">${r.ハイライト}</div>`:''}${docChip(r)}</div></div></div></div>`}
-const ageOf=r=>artId(r)==='land'?'':(isFresh(r)?'新築':'中古');
+const ageOf=r=>{if(artId(r)==='land')return '';if(isFresh(r))return '新築';const mo=builtMonths(r);return mo!=null&&mo<YOUNG_YEARS*12?'築浅':'中古'};
 const SORTS={'p-asc':(a,b)=>pnum(a)-pnum(b),'p-desc':(a,b)=>pnum(b)-pnum(a),'y-desc':(a,b)=>ynum(b)-ynum(a),'d-desc':(a,b)=>dnum(b)-dnum(a)};
 // 物件名が2行に折り返すカードだけ文字を少し小さくして、各カードの行位置を揃える
 // カードの上半分（物件名・交通・価格）は高さを固定し、収まらないものだけ文字を縮める。
@@ -560,7 +565,7 @@ function fitCards(){
 let fitT;const fitSoon=()=>{clearTimeout(fitT);fitT=setTimeout(fitCards,60)};
 window.addEventListener('resize',fitSoon);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitSoon);
-function render(){const vis=rows.filter(r=>(f.種別?r.種別===f.種別:true)&&(f.type?r.物件種目===f.type:true)&&(f.area?pref(r)===f.area:true)&&((f.新築===f.中古)||ageOf(r)===(f.新築?'新築':'中古'))&&(f.sold||r.状態!=='成約済'));
+function render(){const vis=rows.filter(r=>(f.種別?r.種別===f.種別:true)&&(f.type?r.物件種目===f.type:true)&&(f.area?pref(r)===f.area:true)&&((!f.新築&&!f.築浅&&!f.中古)||f[ageOf(r)])&&(f.sold||r.状態!=='成約済'));
  // 表示順は常に「売買 → 賃貸」。並び替えはそれぞれのグループ内で効かせる
  const sub=SORTS[f.sort]||((a,b)=>a._i-b._i);
  vis.sort((a,b)=>(a.種別==='賃貸'?1:0)-(b.種別==='賃貸'?1:0)||sub(a,b));
@@ -586,7 +591,7 @@ function boot(data){rows=data.filter(r=>String(r.公開).toUpperCase()==='TRUE'&
  const d=rows.map(r=>r.更新日).filter(Boolean).sort().pop();if(d)upd.textContent='LAST UPDATE '+d;
  const fab=document.querySelector('.fab-ls .n');if(fab)fab.textContent=rows.filter(r=>r.状態==='募集中').length}
 $('#ls-filter').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));f.種別=b.dataset.v;render()});
-$('#f-type').addEventListener('change',e=>{f.type=e.target.value;render()});$('#f-area').addEventListener('change',e=>{f.area=e.target.value;render()});$('#f-new').addEventListener('change',e=>{f.新築=e.target.checked;render()});$('#f-used').addEventListener('change',e=>{f.中古=e.target.checked;render()});$('#f-sort').addEventListener('change',e=>{f.sort=e.target.value;render()});$('#f-sold').addEventListener('change',e=>{f.sold=e.target.checked;render()});
+$('#f-type').addEventListener('change',e=>{f.type=e.target.value;render()});$('#f-area').addEventListener('change',e=>{f.area=e.target.value;render()});$('#f-new').addEventListener('change',e=>{f.新築=e.target.checked;render()});$('#f-young').addEventListener('change',e=>{f.築浅=e.target.checked;render()});$('#f-used').addEventListener('change',e=>{f.中古=e.target.checked;render()});$('#f-sort').addEventListener('change',e=>{f.sort=e.target.value;render()});$('#f-sold').addEventListener('change',e=>{f.sold=e.target.checked;render()});
 $('#ls-back').addEventListener('click',e=>{e.preventDefault();det.hidden=true;history.replaceState(null,'',location.pathname);$('#ls-grid').scrollIntoView({behavior:'smooth'})});
 // マイソク表紙：ページ内で拡大表示（新規タブが開けない環境でも動くように）
 let lb=null;
